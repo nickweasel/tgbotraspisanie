@@ -3,15 +3,14 @@ import datetime
 import schedule
 import time
 from threading import Thread
+from flask import Flask
 
-# Твой токен от BotFather
+# --- Твоя существующая часть кода без изменений ---
 TOKEN = '8648692768:AAGuHlqYkASI2uoxRWY6rASESWUSKCHv6ls'
 bot = telebot.TeleBot(TOKEN)
 
-# Переменная для хранения твоего ID (бот должен знать, кому писать в 20:00)
 USER_CHAT_ID = None
 
-# Твое расписание (Знаменатель)
 znamenatel = {
     0: "куликов, бейнар",
     1: "дешина",
@@ -22,7 +21,6 @@ znamenatel = {
     6: "🎉 Выходной!"
 }
 
-# Твое расписание (Числитель)
 chislitel = {
     0: "москаль, дешина",
     1: "лопата",
@@ -34,12 +32,10 @@ chislitel = {
 }
 
 def get_tomorrow_schedule_text():
-    # Получаем завтрашнюю дату, день недели и номер недели
     tomorrow = datetime.datetime.now() + datetime.timedelta(days=1)
     weekday = tomorrow.weekday()
     week_number = tomorrow.isocalendar()[1]
     
-    # Определяем четность недели (Четная = Числитель, Нечетная = Знаменатель)
     if week_number % 2 == 0:
         week_type = "Числитель"
         text = chislitel.get(weekday, "Пар нет")
@@ -52,7 +48,7 @@ def get_tomorrow_schedule_text():
 @bot.message_handler(commands=['start'])
 def start_message(message):
     global USER_CHAT_ID
-    USER_CHAT_ID = message.chat.id # Запоминаем твой ID
+    USER_CHAT_ID = message.chat.id
     bot.send_message(
         message.chat.id, 
         "Привет! Я запомнил твой чат. Теперь я буду автоматически присылать расписание каждый вечер в 20:00.\n"
@@ -64,7 +60,6 @@ def send_tomorrow_schedule(message):
     text = get_tomorrow_schedule_text()
     bot.send_message(message.chat.id, text, parse_mode="Markdown")
 
-# Функция, которая будет срабатывать в 20:00
 def job_send_schedule():
     if USER_CHAT_ID is not None:
         text = get_tomorrow_schedule_text()
@@ -72,17 +67,27 @@ def job_send_schedule():
     else:
         print("Пришло время отправки, но никто не нажал /start в боте!")
 
-# Настраиваем время (берется с часов твоего компьютера)
 schedule.every().day.at("20:00").do(job_send_schedule)
-
-# Бесконечный цикл, который проверяет, не наступило ли время отправки
 def schedule_checker():
     while True:
         schedule.run_pending()
         time.sleep(1)
 
-# Запускаем таймер в отдельном фоновом потоке
 Thread(target=schedule_checker, daemon=True).start()
-
 print("Бот запущен! Зайди в Telegram и нажми /start, чтобы он тебя запомнил.")
-bot.polling(none_stop=True)
+
+# --- НОВЫЙ БЛОК — Health Check для Render ---
+app = Flask(__name__)
+
+@app.route('/')
+def health_check():
+    return "Бот работает!"
+# ---------------------------------------------
+
+# --- Эта часть тоже новая — запуск бота и веб-сервера в одном процессе ---
+if __name__ == '__main__':
+    # Запускаем бота в отдельном потоке, чтобы не блокировать Flask
+    bot_thread = Thread(target=bot.polling, kwargs={'none_stop': True}, daemon=True)
+    bot_thread.start()
+    # Запускаем Flask сервер
+    app.run(host='0.0.0.0', port=5000)
